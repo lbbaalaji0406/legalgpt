@@ -226,3 +226,27 @@ def test_client_ip_uses_the_rightmost_public_address():
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+def test_a_slow_answer_never_freezes_the_server_and_keeps_the_users_key(monkeypatch):
+    """A blocking AI call in /api/chat must not stall other requests (it once froze /api/health)."""
+    import asyncio, time, httpx
+    import api_server
+    from key_context import get_effective_groq_key
+
+    async def slow_chat(request, fastapi_request):
+        time.sleep(1.5)  # a blocking LLM call
+        return {"key": get_effective_groq_key()}
+    monkeypatch.setattr(api_server, "_chat_impl", slow_chat)
+    _, tok = signup()
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+            chat = asyncio.create_task(c.post("/api/chat", json={"query": "q", "session_id": "s1"}, headers={**tok, **KEY}))
+            await asyncio.sleep(0.2)
+            t0 = time.perf_counter()
+            health = await c.get("/api/health")
+            return health, time.perf_counter() - t0, await chat
+    health, health_secs, chat = asyncio.run(run())
+    assert health.status_code == 200 and health_secs < 1.0, f"health waited {health_secs:.1f}s behind the chat"
+    assert chat.json() == {"key": "gsk_test_user_key"}
