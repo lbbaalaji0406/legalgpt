@@ -187,8 +187,16 @@ def _pg_sync_users_id_seq(cur) -> None:
     )
 
 
+# User ids confirmed to exist in Postgres by this process (users are never deleted by the app).
+# shortcut: a user deleted by hand in Supabase stays "known" until the Space restarts.
+_PG_KNOWN_USERS: set = set()
+
+
 def ensure_user_exists(user_id: Optional[int] = None) -> int:
     """Ensures a user record exists so FOREIGN KEY constraints never fail."""
+    key = user_id if isinstance(user_id, int) and user_id > 0 else 1
+    if key in _PG_KNOWN_USERS and 1 in _PG_KNOWN_USERS:
+        return key  # already confirmed in this process: skip ~3 slow round trips to Supabase
     if is_postgres():
         try:
             conn = _get_pg_conn()
@@ -206,6 +214,7 @@ def ensure_user_exists(user_id: Optional[int] = None) -> int:
                     row = cur.fetchone()
                     if row:
                         conn.close()
+                        _PG_KNOWN_USERS.update((1, user_id))
                         return user_id
                     cur.execute("""
                         INSERT INTO users (id, email, username, password)
@@ -216,8 +225,10 @@ def ensure_user_exists(user_id: Optional[int] = None) -> int:
                         _pg_sync_users_id_seq(cur)
                     conn.commit()
                     conn.close()
+                    _PG_KNOWN_USERS.update((1, user_id))
                     return user_id
             conn.close()
+            _PG_KNOWN_USERS.add(1)
             return 1
         except Exception as e:
             print(f"[Database Postgres] ensure_user_exists warning: {e}")
