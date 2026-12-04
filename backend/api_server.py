@@ -37,6 +37,7 @@ import traceback
 import uvicorn
 
 from pipeline_orchestrator import run_saulgpt_pipeline, get_session_history, get_history_with_summary, save_turn_to_memory
+import asyncio
 import time
 from layer5_external import start_auto_updater
 from layer6_evaluator import evaluate_contract, format_evaluation_response
@@ -1618,7 +1619,17 @@ def _handle_pushback_confirmation(state, query: str) -> dict:
         }
         
 @app.post("/api/chat")
-async def chat_endpoint(
+async def chat_endpoint(request: QueryRequest, fastapi_request: Request):
+    # The chat path mixes async code with blocking LLM/model calls; running it on its own
+    # loop in a worker thread keeps one slow answer from freezing the server for everyone.
+    t0 = time.perf_counter()
+    try:
+        return await asyncio.to_thread(asyncio.run, _chat_impl(request, fastapi_request))
+    finally:
+        print(f"[Timing] /api/chat total={time.perf_counter() - t0:.1f}s", flush=True)
+
+
+async def _chat_impl(
     request: QueryRequest,
     fastapi_request: Request,
 ):
@@ -2276,7 +2287,7 @@ async def upload_and_evaluate(file: UploadFile = File(...)):
             }
 
         print(f"[API] Evaluating: {file.filename} ({size_mb:.2f}MB)")
-        evaluation = evaluate_contract(file_bytes, file.filename)
+        evaluation = await asyncio.to_thread(evaluate_contract, file_bytes, file.filename)
         response   = format_evaluation_response(evaluation)
 
         return {
@@ -2356,9 +2367,9 @@ async def upload_evidence(
         is_multimedia = ("audio" in evidence_type.lower()) or ("video" in evidence_type.lower()) or (ext in [".mp3", ".wav", ".m4a", ".ogg", ".aac", ".webm", ".mp4", ".mov", ".avi", ".mkv"])
 
         if is_multimedia:
-            result = EvidenceProcessor.process_audio_or_video_evidence(temp_path, client_hash=client_hash)
+            result = await asyncio.to_thread(EvidenceProcessor.process_audio_or_video_evidence, temp_path, client_hash=client_hash)
         else:
-            result = EvidenceProcessor.process_document_evidence(temp_path, client_hash=client_hash)
+            result = await asyncio.to_thread(EvidenceProcessor.process_document_evidence, temp_path, client_hash=client_hash)
 
         # The PDF certificate is opened as a plain link, so sign it (expires in 24h)
         cert = result.get("certificate") or {}
@@ -2414,7 +2425,7 @@ async def get_certificate_pdf(cert_filename: str):
 
 
 @app.post("/api/bench/debate")
-async def simulate_courtroom_bench(req: BenchRequest):
+def simulate_courtroom_bench(req: BenchRequest):
     """
     Virtual Witness Stand & Trial Cross-Examination Simulation.
     Simulates high-court / trial cross-examination interrogation chains,
@@ -2443,7 +2454,7 @@ async def simulate_courtroom_bench(req: BenchRequest):
 TRIAL_STUDIO_SESSIONS: Dict[str, Dict[str, Any]] = {}
 
 @app.post("/api/trial/start")
-async def start_trial_studio_session(req: TrialStudioStartRequest, fastapi_request: Request):
+def start_trial_studio_session(req: TrialStudioStartRequest, fastapi_request: Request):
     """
     Initializes a Pre-Trial Adversarial Interrogation or Defense Fortification session.
     Automatically inherits grounded evidence from the active session.
@@ -2524,7 +2535,7 @@ async def start_trial_studio_session(req: TrialStudioStartRequest, fastapi_reque
 
 
 @app.post("/api/trial/turn")
-async def process_trial_studio_turn(req: TrialStudioTurnRequest, fastapi_request: Request):
+def process_trial_studio_turn(req: TrialStudioTurnRequest, fastapi_request: Request):
     """
     Processes turn-by-turn witness testimony against empirical precedents,
     updates vulnerability scoring, and drives home the next punchy follow-up (cross-examiner)
@@ -2629,7 +2640,7 @@ async def process_trial_studio_turn(req: TrialStudioTurnRequest, fastapi_request
 
 
 @app.post("/api/trial/conclude")
-async def conclude_trial_studio_session(req: TrialStudioConcludeRequest, fastapi_request: Request):
+def conclude_trial_studio_session(req: TrialStudioConcludeRequest, fastapi_request: Request):
     """
     Formally closes the evidentiary record of cross-examination or defense sparring,
     evaluates final exposure score against 50,000 precedent benchmarks,

@@ -11,6 +11,7 @@ from .llm_client import get_researcher_llm
 from langchain_core.messages import HumanMessage, AIMessage
 import sys
 import os
+import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from prompts.researcher import (
@@ -82,11 +83,14 @@ class ResearcherAgent:
     
     async def legal_qa(self, query: str, history: List = None, mode: str = "knowledge", triage_context: dict = None) -> Dict[str, Any]:
         """Answer legal questions"""
+        t0 = time.perf_counter(); timings = {}
+        def lap(step): timings[step] = round(time.perf_counter() - t0 - sum(timings.values()), 1)
         if analyze_query:
             layer1_result = analyze_query(query, history or [])
         else:
             layer1_result = {"original_query": query}
-        
+        lap("layer1_understanding")
+
         web_fallback_hint = layer1_result.get("web_fallback_recommended", False)
 
         if web_fallback_hint:
@@ -108,6 +112,7 @@ class ResearcherAgent:
         if not retrieved_docs and fallback_web_search:
             search_query = layer1_result.get("keyword_synonyms") or layer1_result.get("search_optimized_query") or query
             retrieved_docs = fallback_web_search(search_query)
+        lap("layer2_retrieval")
 
         if generate_legal_response:
             response = generate_legal_response(layer1_result, retrieved_docs, mode, triage_context=triage_context, conversation_history=history)
@@ -132,12 +137,15 @@ class ResearcherAgent:
                 retrieved_docs = web_docs
                 if generate_legal_response:
                     response = generate_legal_response(layer1_result, retrieved_docs, mode, triage_context=triage_context, conversation_history=history)
+        lap("layer3_answer")
 
         validated = {}
         if validate_legal_response:
             validated = validate_legal_response(response, retrieved_docs) or {}
             response = validated.get("final_response") or validated.get("response") or response
-        
+        lap("layer4_validation_and_critic")
+        print(f"[Timing] {' '.join(f'{k}={v}s' for k, v in timings.items())} total={sum(timings.values()):.1f}s", flush=True)
+
         import re
         clean_resp = re.sub(r'^\s*\{[\s\S]*?context_sufficient[\s\S]*?\}\s*', '', response).strip()
         response = clean_resp if clean_resp else response
@@ -157,6 +165,7 @@ class ResearcherAgent:
             "confidence_score": validated.get("confidence_score", 0.85 if retrieved_docs else 0.4),
             "flagged_citations": validated.get("flagged_citations", []),
             "repealed_warnings": validated.get("repealed_warnings", []),
+            "timings": timings,
         }
     
     async def case_analysis(self, query: str, history: List = None, triage_context: dict = None) -> Dict[str, Any]:
