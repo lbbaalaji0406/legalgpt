@@ -15,6 +15,7 @@ Run:
     python api_server.py
 """
 
+from step_timer import timed
 import sys, os, re
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
@@ -302,6 +303,7 @@ async def health_check(db: bool = False):
 # AGENT RESPONSE NORMALIZER
 # ─────────────────────────────────────────────────────────────
 
+@timed("widgets")
 def _populate_frontend_widgets(
     result: dict,
     session_id: str = None
@@ -396,6 +398,7 @@ def _populate_frontend_widgets(
         pass  # Widget population is best-effort
 
 
+@timed("normalize_response")
 def _normalize_agent_response(result: dict, query: str = "", mode: str = None, session_id: str = None) -> dict:
     """
     Normalizes agent response to match frontend expectations
@@ -1300,6 +1303,7 @@ def _save_assistant_response(conv_id: int, result: dict):
         print(f"[Chat] Warning: failed to save assistant response: {e}")
 
 
+@timed("save_to_db")
 def _save_and_return(result: dict, user_id, conv_id, chosen_mode: Optional[str] = None, query: str = ""):
     """Save assistant response to DB if authenticated, then return result."""
     if user_id and conv_id and isinstance(result, dict):
@@ -1953,7 +1957,7 @@ async def _chat_impl(
                     try:
                         gate_llm = get_binary_gate_llm()
                         gate_prompt = _BINARY_GATE_TEMPLATE.format(user_query=query)
-                        gate_raw = gate_llm.invoke(gate_prompt).content.strip()
+                        gate_raw = timed("binary_gate")(gate_llm.invoke)(gate_prompt).content.strip()
                         gate_result = _extract_gate_json(gate_raw)
                         if gate_result.get("classification") == "NON-LEGAL":
                             resp = {

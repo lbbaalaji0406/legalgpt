@@ -10,6 +10,7 @@ v3 upgrades:
   - Missing-variable intake loop
 """
 
+from step_timer import timed
 import json
 import re
 import sys
@@ -39,6 +40,7 @@ class TriageAgent:
     def __init__(self):
         self.name = "Triage"
 
+    @timed("triage")
     async def analyze(self, query: str, state: dict = None) -> Dict[str, Any]:
         """
         Analyze a query and return triage result.
