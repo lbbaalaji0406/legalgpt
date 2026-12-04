@@ -51,6 +51,27 @@ def _get_pg_conn():
     return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
 
 
+def ping_db() -> bool:
+    """Run a trivial query so health checks count as database activity
+    (Supabase's free plan pauses projects with no queries for ~7 days). Never raises."""
+    conn = None
+    try:
+        conn = _get_pg_conn() if is_postgres() else _get_sqlite_conn()
+        cur = conn.cursor()
+        cur.execute("SELECT 1")
+        cur.fetchone()
+        return True
+    except Exception as e:
+        print(f"[DB] Health ping failed: {e}")
+        return False
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
 def init_db():
     """Create tables if they don't exist and ensure default guest user."""
     if is_postgres():

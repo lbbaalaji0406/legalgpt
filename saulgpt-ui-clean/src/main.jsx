@@ -4,6 +4,7 @@ import axios from 'axios'
 import { API_BASE } from './apiConfig'
 import './index.css'
 import App from './App.jsx'
+import ServerWakeBanner from './features/ServerWakeBanner.jsx'
 
 if (API_BASE) {
   axios.defaults.baseURL = API_BASE;
@@ -46,6 +47,7 @@ axios.interceptors.response.use(
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
+    <ServerWakeBanner />
     <App />
   </StrictMode>,
 )

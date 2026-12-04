@@ -23,7 +23,11 @@ ignore = [
     ".git/**",
     ".venv/**",
     "node_modules/**",
-    "saulgpt-ui/node_modules/**",
+    "**/node_modules/**",
+    "saulgpt-ui-clean-old/**",
+    "dist-clean/**",
+    "backend/saulgpt.db*",   # local SQLite with local users; the Space uses Supabase
+    ".claude/**",
     "**/__pycache__/**",
     "*.pyc",
     ".env*",

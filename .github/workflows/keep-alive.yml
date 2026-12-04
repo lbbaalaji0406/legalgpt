@@ -1,0 +1,28 @@
+# Keeps the free-tier backend awake:
+#  - Hugging Face Spaces sleep after a period with no traffic.
+#  - Supabase's free plan pauses a project after ~7 days with no database activity.
+# /api/health?db=1 is public, needs no secrets, and runs a `SELECT 1` against the database.
+# Note: GitHub disables scheduled workflows after 60 days without repository activity;
+# re-enable it from the Actions tab if that happens.
+name: Keep backend awake
+
+on:
+  schedule:
+    - cron: "17 */12 * * *"   # twice a day
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Ping API and database
+        env:
+          API: https://lvvbaaal-legalgpt-api.hf.space
+        run: |
+          # A sleeping Space can take a few minutes to boot, so retry generously.
+          body=$(curl -fsS --retry 12 --retry-delay 30 --retry-all-errors --max-time 60 "$API/api/health?db=1")
+          echo "$body"
+          echo "$body" | grep -q '"db":"ok"' || { echo "::error::Database check failed"; exit 1; }

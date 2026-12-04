@@ -9,11 +9,15 @@ from datetime import datetime, timedelta, timezone
 
 os.environ["GROQ_API_KEY"] = "server-key-must-never-be-used"
 os.environ.pop("ALLOW_SERVER_GROQ_KEY", None)
-os.environ.pop("DATABASE_URL", None)
+# Set (not pop): database.py calls load_dotenv(), which would refill an unset DATABASE_URL
+# from .env and send test signups to the live Supabase database. dotenv never overrides a set var.
+os.environ["DATABASE_URL"] = ""
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import database  # noqa: E402
+database.DATABASE_URL = ""  # belt and braces: force the SQLite path
 database.DB_PATH = os.path.join(tempfile.mkdtemp(), "test.db")  # never touch a real database
+assert not database.is_postgres(), "tests must never run against the real database"
 database.init_db()
 
 import pytest  # noqa: E402
@@ -77,6 +81,12 @@ def test_guard_survives_app_py_mounting():
 
 def test_public_routes_are_only_health_signup_login():
     assert security.PUBLIC_ROUTES == {("GET", "/api/health"), ("POST", "/api/auth/signup"), ("POST", "/api/auth/login")}
+
+
+def test_health_db_ping_is_public_and_queries_the_database():
+    r = client.get("/api/health?db=1", headers=_ip())
+    assert r.status_code == 200 and r.json()["db"] == "ok"
+    assert "db" not in client.get("/api/health", headers=_ip()).json()  # default response unchanged
 
 
 def test_token_forged_with_the_old_published_secret_is_rejected():

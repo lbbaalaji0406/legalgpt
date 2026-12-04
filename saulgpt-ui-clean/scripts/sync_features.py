@@ -42,6 +42,7 @@ FEATURE_FILES = [
     "BNSCorrectionNotice.jsx", "BNSCorrectionNotice.css",
     "UrgencyBanner.jsx", "UrgencyBanner.css",
     "JurisdictionBadge.jsx", "JurisdictionBadge.css",
+    "ServerWakeBanner.jsx", "ServerWakeBanner.css",
     "LegalGlossary.js", "usePDF.js",
 ]
 

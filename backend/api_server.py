@@ -284,12 +284,17 @@ def startup_event():
 @app.get("/")
 @app.get("/api/health")
 @app.get("/health")
-async def health_check():
-    return {
+async def health_check(db: bool = False):
+    result = {
         "status":   "SaulGPT API is Online ⚖️",
         "version":  "2.0.0",
         "features": ["6-layer RAG", "Contract Evaluation", "Interactive Drafter"]
     }
+    if db:  # ?db=1 — used by the keep-alive ping so Supabase sees real queries
+        import asyncio
+        from database import ping_db
+        result["db"] = "ok" if await asyncio.to_thread(ping_db) else "down"
+    return result
 
 
 # ─────────────────────────────────────────────────────────────
