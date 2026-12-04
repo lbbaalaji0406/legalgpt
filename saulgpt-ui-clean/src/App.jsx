@@ -51,6 +51,15 @@ function useTheme() {
   return [dark, setDark];
 }
 
+const CHAT_LABEL = "Consulting the law…";
+// Timed to the live per-step timings (an answer takes ~20-60s); the server doesn't stream its stage yet.
+const chatStage = (secs) =>
+  secs < 4 ? "Understanding your question…"
+  : secs < 12 ? "Searching Indian laws…"
+  : secs < 30 ? "Writing your answer…"
+  : secs < 60 ? "Checking facts and citations…"
+  : "Almost there — detailed questions can take up to 2 minutes…";
+
 export default function App() {
   const [dark, setDark] = useTheme();
   const [token, setToken] = useState(() => localStorage.getItem("saulgpt_token"));
@@ -67,6 +76,7 @@ export default function App() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [loadingLabel, setLoadingLabel] = useState("");
+  const [waitSecs, setWaitSecs] = useState(0);
   const [interviewActive, setInterviewActive] = useState(false);
   const [showSuggestions, setShowSuggestions] = useState(() => !localStorage.getItem("saulgpt_guest_messages"));
   const [showEvidenceModal, setShowEvidenceModal] = useState(false);
@@ -146,6 +156,14 @@ export default function App() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  // Seconds since the current request started, for the staged "what is it doing" line.
+  useEffect(() => {
+    if (!loading) return;
+    setWaitSecs(0);
+    const id = setInterval(() => setWaitSecs((n) => n + 1), 1000);
+    return () => clearInterval(id);
+  }, [loading]);
 
   useEffect(() => {
     if (!loading && !interviewActive) inputRef.current?.focus();
@@ -323,7 +341,7 @@ export default function App() {
     setShowSuggestions(false);
     setMessages((prev) => [...prev, { role: "user", content: text }]);
     setLoading(true);
-    setLoadingLabel(interviewActive ? "Recording your answer…" : "Consulting the law…");
+    setLoadingLabel(interviewActive ? "Recording your answer…" : CHAT_LABEL);
 
     try {
       const payload = { query: text, session_id: sessionId };
@@ -638,7 +656,12 @@ export default function App() {
                       <BrandMark size={28} />
                       <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
                         <div className="flex gap-1"><span className="sg-dot" /><span className="sg-dot" /><span className="sg-dot" /></div>
-                        {loadingLabel && <span className="text-xs text-zinc-500 dark:text-zinc-400">{loadingLabel}</span>}
+                        {loadingLabel && (
+                          <span className="text-xs text-zinc-500 dark:text-zinc-400" role="status" aria-live="polite">
+                            {loadingLabel === CHAT_LABEL ? chatStage(waitSecs) : loadingLabel}
+                            {waitSecs >= 5 && <span className="ml-1.5 tabular-nums opacity-70">{waitSecs}s</span>}
+                          </span>
+                        )}
                       </div>
                     </div>
                   )}

@@ -5,6 +5,7 @@ Decides which agent should handle the user's query.
 Replaces pipeline_orchestrator.py
 """
 
+from step_timer import timed
 from typing import Optional, Dict, Any, List
 import re
 from .researcher import ResearcherAgent
@@ -99,6 +100,7 @@ class AgentManager:
         self.reviewer = ReviewerAgent()
         self.name = "Manager"
     
+    @timed("agent_manager_total")
     async def run(self, query: str, mode: str = None, file_data: bytes = None, 
                filename: str = None, session_id: str = None,
                conversation_history: List = None,
@@ -153,6 +155,7 @@ class AgentManager:
             triage_context=triage_context
         )
     
+    @timed("detect_mode")
     async def detect_mode(self, query: str, history: List = None) -> str:
         """
         Detect which mode/agent should handle this query.

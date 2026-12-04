@@ -6,6 +6,7 @@ Each turn has a fixed objective; skipped if fields are already populated.
 Outputs structured discovery_profile JSON for Phase 2.
 """
 
+from step_timer import timed
 import json
 import re
 import sys
@@ -44,6 +45,7 @@ class DiscoveryAgent:
         self.llm = get_discovery_llm()
         self.name = "Discovery"
 
+    @timed("discovery")
     async def run(self, query: str, existing_profile: dict = None, discovery_turn: int = 0) -> Dict[str, Any]:
         """
         Run Discovery on a query.

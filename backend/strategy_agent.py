@@ -5,6 +5,7 @@ Generates SWOT analysis + strategic options filtered by discovery profile.
 Uses Counsel Override to recommend suppressed options when objectively better.
 """
 
+from step_timer import timed
 import json, re
 import sys
 import os
@@ -26,6 +27,7 @@ class StrategyAgent:
         self.llm = get_triage_llm()
         self.name = "Strategy"
 
+    @timed("strategy")
     async def run(self, query: str, discovery_profile: dict) -> Dict[str, Any]:
         """
         Run Strategy analysis.
