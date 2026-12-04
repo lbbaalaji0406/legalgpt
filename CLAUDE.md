@@ -6,7 +6,7 @@
 
 ## Tech Stack
 
-- **Frontend**: React 18 + Vite 5 SPA (Hosted on Firebase CDN: `https://legalgpt-india.web.app`)
+- **Frontend**: React 18 + Vite 5 SPA (Clean UI hosted on Firebase CDN: `https://legalgpt-india.web.app`)
 - **Backend**: Python 3.10/3.11 FastAPI inside Gradio 5.20 ASGI (Hosted on Hugging Face Spaces ZeroGPU: `https://lvvbaaal-legalgpt-api.hf.space`)
 - **Cloud Database**: Supabase Managed PostgreSQL via IPv4 Session Pooler (`aws-0-ap-southeast-1.pooler.supabase.com:5432`) + Local SQLite WAL fallback
 - **Vector Database**: ChromaDB (`saulgpt_indian_laws` & `landmark_precedents`, 2,449+ chunks, CPU-pinned)
@@ -17,8 +17,10 @@
 
 ## Frontends (two, same backend)
 
-- `saulgpt-ui/` — **Classic UI** (dark mahogany & gold, hand-written CSS). Port 5173, builds to `dist/`, deployed via `firebase.json` / `Deploy_Frontend.bat`.
-- `saulgpt-ui-clean/` — **Clean UI** (Antigravity-style 3-pane layout, Tailwind, light/dark). Port 5174, builds to `dist-clean/`, deployed via `firebase.clean.json` / `Deploy_Frontend_Clean.bat`.
+- `saulgpt-ui-clean/` — **Clean UI** (Antigravity-style 3-pane layout, Tailwind, light/dark). Port 5174, builds to `dist-clean/`, deployed via `firebase.clean.json` / `Deploy_Frontend_Clean.bat`. **This is the live site** at `https://legalgpt-india.web.app` (since Dec 2026).
+- `saulgpt-ui/` — **Classic UI** (dark mahogany & gold, hand-written CSS). Port 5173, builds to `dist/`. Not deployed; `firebase.json` / `Deploy_Frontend.bat` target the same site and would replace the Clean UI.
+- `https://lvvbaaal-legalgpt-api.hf.space` root is the backend's Gradio test page, not a user-facing UI.
+- `python scripts/live_smoke.py` checks the deployed stack (read-only). `.github/workflows/keep-alive.yml` pings `/api/health?db=1` twice a day so the Space and Supabase don't sleep.
 - Both hit identical endpoints with identical logic. Shared feature components (TrialStudio, EvidenceUploader, VetoCard, …) live in `saulgpt-ui/src` and are copied + re-themed into `saulgpt-ui-clean/src/features/` by `python saulgpt-ui-clean/scripts/sync_features.py`. Never hand-edit `saulgpt-ui-clean/src/features/*`; edit the classic file and re-run the sync.
 - When changing API/state logic in classic `App.jsx`, mirror it in `saulgpt-ui-clean/src/App.jsx`.
 

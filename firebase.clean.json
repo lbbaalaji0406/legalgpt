@@ -1,6 +1,6 @@
 {
   "hosting": {
-    "site": "saulgpt-clean",
+    "site": "legalgpt-india",
     "public": "dist-clean",
     "ignore": [
       "firebase.json",

@@ -4,6 +4,10 @@ echo ========================================================
 echo   SAULGPT - FIREBASE HOSTING DEPLOYMENT
 echo ========================================================
 echo.
+echo WARNING: the live site now runs the CLEAN UI (Deploy_Frontend_Clean.bat).
+echo Continuing will REPLACE it with the Classic UI at legalgpt-india.web.app.
+choice /C YN /M "Replace the live Clean UI with the Classic UI"
+if errorlevel 2 exit /b 0
 
 cd /d "%~dp0saulgpt-ui"
 echo [1/3] Building production bundle...
