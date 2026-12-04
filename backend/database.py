@@ -10,6 +10,8 @@ Includes connection handling, automatic retry, and FOREIGN KEY safety guards.
 import json
 import sqlite3
 import os
+import threading
+import time
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 
@@ -22,6 +24,7 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 try:
     import psycopg2
     from psycopg2.extras import RealDictCursor, Json
+    from psycopg2.pool import ThreadedConnectionPool, PoolError
     PSYCOPG2_AVAILABLE = True
 except ImportError:
     PSYCOPG2_AVAILABLE = False
@@ -46,8 +49,69 @@ def _get_sqlite_conn() -> sqlite3.Connection:
     return conn
 
 
+# Reuse Supabase connections: opening one (TLS + auth to the pooler) took seconds per call.
+_PG_POOL_MAX = 5
+_PG_STALE_SECS = 60  # re-check a connection that sat idle this long (the pooler drops idle ones)
+_pg_pool = None
+_pg_pool_lock = threading.Lock()
+_pg_idle_since: Dict[int, float] = {}
+
+
+def _pool():
+    global _pg_pool
+    with _pg_pool_lock:
+        if _pg_pool is None:
+            _pg_pool = ThreadedConnectionPool(0, _PG_POOL_MAX, DATABASE_URL, cursor_factory=RealDictCursor)
+        return _pg_pool
+
+
+class _PooledConn:
+    """A pooled connection. Callers already call close(); here that hands it back to the pool."""
+
+    def __init__(self, raw, pool):
+        self._raw, self._pool = raw, pool
+
+    def __getattr__(self, name):
+        return getattr(self._raw, name)
+
+    def close(self):
+        raw, self._raw = self._raw, None
+        if raw is None:
+            return
+        try:
+            if not raw.closed and raw.get_transaction_status() != psycopg2.extensions.TRANSACTION_STATUS_IDLE:
+                raw.rollback()  # never hand an unfinished transaction to the next request
+            _pg_idle_since[id(raw)] = time.monotonic()
+            self._pool.putconn(raw, close=bool(raw.closed))
+        except Exception:
+            try:
+                self._pool.putconn(raw, close=True)
+            except Exception:
+                pass
+
+    __del__ = close  # a caller that skipped close() (e.g. on an error) still frees its slot
+
+
 def _get_pg_conn():
-    """Get a PostgreSQL connection to Supabase."""
+    """Get a PostgreSQL connection to Supabase (pooled; a fresh one if the pool is busy)."""
+    try:
+        pool = _pool()
+        for _ in range(_PG_POOL_MAX + 1):
+            raw = pool.getconn()
+            since = _pg_idle_since.get(id(raw))  # None: a brand-new connection
+            if not raw.closed and (since is None or time.monotonic() - since < _PG_STALE_SECS):
+                return _PooledConn(raw, pool)
+            try:  # closed or idle a while: make sure it still works before using it
+                if not raw.closed:
+                    with raw.cursor() as cur:
+                        cur.execute("SELECT 1")
+                    raw.rollback()
+                    return _PooledConn(raw, pool)
+            except Exception:
+                pass
+            pool.putconn(raw, close=True)
+    except PoolError:
+        pass  # all pooled connections in use: fall through to a one-off connection
     return psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
 
 
